@@ -60,9 +60,11 @@ class constr(func):
         """
 
 class codegen_context:
-    """Immutable directory ownership shared by stages and solvers."""
+    """
+    Immutable artifact directory and nonlinear compiler settings shared by stages and solvers.
+    """
 
-    def __init__(self, output_dir: str | os.PathLike = 'gen') -> None: ...
+    def __init__(self, output_dir: str | os.PathLike = 'gen', optimization_level: int = 3) -> None: ...
 
     @property
     def output_dir(self) -> str:
@@ -71,6 +73,12 @@ class codegen_context:
     @property
     def linear_dir(self) -> str:
         """Absolute linear kernel directory"""
+
+    @property
+    def optimization_level(self) -> int:
+        """
+        Compiler -O level (0..3) for generated nonlinear functions; linear kernels keep their own settings
+        """
 
 class cost(func):
     """

@@ -20,15 +20,17 @@ moto::ocp_base::active_status_config active_status(
 void register_submodule_node_data(nb::module_ &m) {
     using namespace moto;
     nb::class_<codegen_context>(m, "codegen_context",
-        "Immutable directory ownership shared by stages and solvers.")
-        .def(nb::init<const std::filesystem::path &>(),
-             nb::arg("output_dir") = "gen")
+        "Immutable artifact directory and nonlinear compiler settings shared by stages and solvers.")
+        .def(nb::init<const std::filesystem::path &, int>(),
+             nb::arg("output_dir") = "gen", nb::arg("optimization_level") = 3)
         .def_prop_ro("output_dir", [](const codegen_context &self) {
             return self.output_dir().string();
         }, "Absolute generated artifact directory")
         .def_prop_ro("linear_dir", [](const codegen_context &self) {
             return self.linear_dir().string();
-        }, "Absolute linear kernel directory");
+        }, "Absolute linear kernel directory")
+        .def_prop_ro("optimization_level", &codegen_context::optimization_level,
+                     "Compiler -O level (0..3) for generated nonlinear functions; linear kernels keep their own settings");
     nb::class_<ocp_base>(
         m, "ocp_base",
         "Finalizable collection of active model expressions and their field layout.")

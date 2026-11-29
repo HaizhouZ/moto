@@ -1,6 +1,7 @@
 """Native codegen isolation, including asynchronous and lazy compilation."""
 from concurrent.futures import ThreadPoolExecutor
 import importlib.util
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -101,6 +102,34 @@ class CodegenContextTests(unittest.TestCase):
         self.assertEqual(x.codegen.output_dir, context.output_dir)
         self.assertTrue(binaries(context.output_dir))
 
+    def test_optimization_levels_coexist_and_reuse_compiled_artifacts(self):
+        self.assertEqual(moto.codegen_context().optimization_level, 3)
+        for invalid in (-1, 4):
+            with self.assertRaisesRegex(ValueError, "optimization_level"):
+                moto.codegen_context("invalid", optimization_level=invalid)
+        contexts = [moto.codegen_context("shared", optimization_level=level)
+                    for level in (1, 3)]
+        with self.assertRaises(AttributeError):
+            contexts[0].optimization_level = 3
+        models = [build(context) for context in contexts]
+        for model in models:
+            np.testing.assert_allclose(solve(model), 0.5, atol=1e-6)
+        metadata = [json.loads(path.read_text()) for path in
+                    (self.root / "shared" / ".moto_artifacts").rglob("*.json")]
+        by_name = {}
+        for entry in metadata:
+            by_name.setdefault(entry["name"], set()).add(entry["compile_flag"])
+        self.assertTrue(any("hess" in name for name in by_name))
+        self.assertTrue(any("jac" in name for name in by_name))
+        for flags in by_name.values():
+            self.assertEqual(flags, {"-O1 -DNDEBUG -march=native", "-O3 -DNDEBUG -march=native"})
+        before = binaries(contexts[0].output_dir)
+        for context in reversed(contexts):
+            solve(build(context))
+        self.assertEqual(before, binaries(contexts[0].output_dir))
+        with self.assertRaisesRegex(ValueError, "fresh model.*optimization level"):
+            models[0][2].finalize(codegen=contexts[1])
+
     def test_cross_directory_dependencies_and_stages_are_rejected(self):
         a, b = moto.codegen_context("a"), moto.codegen_context("b")
         x, _ = moto.sym.states("bound_x", 1)
@@ -124,8 +153,8 @@ class CodegenContextTests(unittest.TestCase):
         self.assertFalse((self.root / "gen").exists())
 
     def test_canonical_precompute_and_remaps_stay_in_context(self):
-        for name in ("canonical_a", "canonical_b"):
-            context = moto.codegen_context(name)
+        for name, level in (("canonical_a", 1), ("canonical_a", 3), ("canonical_b", 1)):
+            context = moto.codegen_context(name, optimization_level=level)
             calls = []
             x, _ = moto.sym.states("canonical_x", 1)
             z, _ = moto.sym.states("canonical_z", 1)
@@ -150,6 +179,8 @@ class CodegenContextTests(unittest.TestCase):
             self.assertEqual(calls, ["precompute", "function"])
             self.assertEqual(source.codegen.output_dir, context.output_dir)
             self.assertEqual(other.codegen.output_dir, context.output_dir)
+            self.assertEqual(source.codegen.optimization_level, level)
+            self.assertEqual(other.codegen.optimization_level, level)
             stage = moto.stage(codegen=context)
             stage.ed.add(other)
             stage.wait_until_ready()
@@ -185,7 +216,7 @@ class CodegenContextTests(unittest.TestCase):
         self.assertFalse(binaries(b.output_dir))
 
     def test_manifold_helpers_and_structured_euler_use_context(self):
-        context = moto.codegen_context("manifold")
+        context = moto.codegen_context("manifold", optimization_level=1)
         q = cs.SX.sym("q", 2)
         dq = cs.SX.sym("dq", 1)
         other = cs.SX.sym("other", 2)
@@ -208,6 +239,11 @@ class CodegenContextTests(unittest.TestCase):
             self.assertTrue(list(Path(context.output_dir).glob(
                 f".moto_artifacts/directory_circle_{suffix}/**/*.so")))
         self.assertTrue(list(Path(context.linear_dir).glob("*.so")))
+        metadata = [json.loads(path.read_text()) for path in
+                    Path(context.output_dir).glob(".moto_artifacts/**/*.json")]
+        self.assertTrue(metadata)
+        self.assertTrue(all(entry["compile_flag"] == "-O1 -DNDEBUG -march=native"
+                            for entry in metadata))
         self.assertFalse((self.root / "gen").exists())
 
     def test_optimized_initial_state_and_derived_problems(self):

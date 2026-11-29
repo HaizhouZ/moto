@@ -552,7 +552,7 @@ void generic_func::finalize_impl() {
     }
     if (gen_.task_ && !gen_.task_->sx_output.is_empty()) {
         utils::cs_codegen::task &t = *gen_.task_;
-        t.output_dir = codegen()->output_dir().string();
+        t.configure(*codegen());
         if (uses_precompute_chain_rule_ &&
             order_ >= approx_order::second && !t.gauss_newton) {
             throw std::runtime_error(fmt::format(

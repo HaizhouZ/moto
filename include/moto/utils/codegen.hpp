@@ -119,6 +119,14 @@ struct task {
         noncopyable_task(noncopyable_task &&) = default;
     } extra_task = nullptr; // extra task to run after this task
 
+    void configure(const codegen_context &context) {
+        output_dir = context.output_dir().string();
+        eval_compile_flag = jac_compile_flag = hess_compile_flag =
+            "-O" + std::to_string(context.optimization_level()) + " -DNDEBUG -march=native";
+        if (extra_task)
+            extra_task->configure(context);
+    }
+
     void finalize(job_list &jobs);
 };
 

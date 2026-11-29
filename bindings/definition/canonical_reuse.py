@@ -1,4 +1,4 @@
-"""Canonical symbolic reuse within each code generation directory."""
+"""Canonical symbolic reuse within each code generation directory and optimization level."""
 
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ def install_canonical_reuse(precompute_type, function_type, context_type):
         """
         codegen = context_type() if codegen is None else codegen
         key, name = _key_and_name(prefix, identity)
-        key = (codegen.output_dir, key)
+        key = (codegen.output_dir, codegen.optimization_level, key)
         current_inputs = tuple(inputs)
         with _reuse_lock:
             source = _precompute_sources.get(key)
@@ -90,7 +90,7 @@ def install_canonical_reuse(precompute_type, function_type, context_type):
         """Create once, then remap one canonical generated function."""
         codegen = context_type() if codegen is None else codegen
         key, name = _key_and_name(prefix, identity)
-        key = (codegen.output_dir, key)
+        key = (codegen.output_dir, codegen.optimization_level, key)
         current_symbols = tuple(symbols)
         with _reuse_lock:
             source = _function_sources.get(key)
