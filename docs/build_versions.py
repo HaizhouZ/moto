@@ -11,10 +11,16 @@ import re
 import shutil
 import subprocess
 import tempfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
+from urllib.parse import quote
 
 
 TAG_PATTERN = re.compile(r"^v(\d+)\.(\d+)(?:\.(\d+))?$")
+SITE_ORIGIN = "https://haizhouz.github.io"
+SITEMAP_NAMESPACE = "http://www.sitemaps.org/schemas/sitemap/0.9"
+SITEMAP_MAX_URLS = 50_000
+SITEMAP_MAX_BYTES = 50 * 1024 * 1024
 REQUIRED_PATHS = (
     "docs/site/conf.py",
     "docs/stubs/moto/__init__.pyi",
@@ -192,7 +198,7 @@ def build_ref(
                 "MOTO_DOC_CURRENT_LABEL": ref["label"],
                 "MOTO_DOC_CURRENT_URL": current_url,
                 "MOTO_DOC_SOURCE_REF": ref["source"],
-                "MOTO_DOC_BASE_URL": f"https://haizhouz.github.io{current_url}",
+                "MOTO_DOC_BASE_URL": f"{SITE_ORIGIN}{current_url}",
             }
         )
         run(
@@ -268,6 +274,39 @@ def write_root(
     output.joinpath(".nojekyll").touch()
 
 
+def write_sitemaps(output: Path, versions: list[dict]) -> None:
+    """Index built version pages, including Doxygen, but not legacy redirects."""
+    def write_xml(path: Path, tag: str, entry_tag: str, urls: list[str]) -> None:
+        if not urls or len(urls) > SITEMAP_MAX_URLS:
+            raise RuntimeError(f"invalid sitemap URL count in {path}: {len(urls)}")
+        root = ET.Element(tag, xmlns=SITEMAP_NAMESPACE)
+        for url in urls:
+            ET.SubElement(ET.SubElement(root, entry_tag), "loc").text = url
+        ET.indent(root, space="  ")
+        content = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+        if len(content) > SITEMAP_MAX_BYTES:
+            raise RuntimeError(f"sitemap exceeds 50 MB: {path}")
+        path.write_bytes(content)
+
+    maps = []
+    excluded = {"404.html", "search.html", "genindex.html", "py-modindex.html"}
+    for version in versions:
+        directory = output / version["name"]
+        base_url = SITE_ORIGIN + quote(version["url"], safe="/")
+        pages = []
+        for page in sorted(directory.rglob("*.html")):
+            relative = page.relative_to(directory)
+            if relative.name in excluded or any(
+                part.startswith("_") or part == "search"
+                for part in relative.parts[:-1]
+            ):
+                continue
+            pages.append(base_url + quote(relative.as_posix(), safe="/"))
+        write_xml(directory / "sitemap.xml", "urlset", "url", pages)
+        maps.append(base_url + "sitemap.xml")
+    write_xml(output / "sitemap.xml", "sitemapindex", "sitemap", maps)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("docs/_build/html"))
@@ -305,6 +344,7 @@ def main() -> None:
         finally:
             run(["git", "worktree", "prune"], repository)
     write_root(output, versions, arguments.default_ref, base_path)
+    write_sitemaps(output, versions)
     print(f"Versioned documentation written to {output}")
 
 
