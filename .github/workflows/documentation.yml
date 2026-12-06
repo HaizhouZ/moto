@@ -36,6 +36,9 @@ jobs:
           sudo apt-get install --yes doxygen graphviz
           python -m pip install --requirement docs/requirements.txt
 
+      - name: Test documentation publishing helpers
+        run: python -m unittest discover -s docs -p 'test_build_versions.py'
+
       - name: Validate current tutorials and Python stub reference
         run: sphinx-build -W --keep-going -b html docs/site docs/_build/html
 

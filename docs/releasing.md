@@ -53,3 +53,26 @@ The workflow requires a full Git checkout because `docs/build_versions.py`
 uses temporary detached worktrees. A release tag is published automatically
 when it contains the current documentation tree; feature branches are not
 published.
+
+### Google Search Console
+
+The versioned publisher generates one `sitemap.xml` per version, including
+tutorials, Python API pages, and Doxygen C++ pages. The root
+`https://haizhouz.github.io/moto/sitemap.xml` is a sitemap index pointing to
+those version maps. Legacy redirect pages, search pages, and static assets
+are not listed. Existing release tags need no sitemap configuration changes.
+
+After the updated documentation workflow has deployed from `main`:
+
+1. Add the URL-prefix property `https://haizhouz.github.io/moto/` in
+   [Google Search Console](https://search.google.com/search-console/).
+2. Complete Google's ownership verification. If using an HTML verification
+   file, publish it at the exact URL Google specifies and preserve it in future
+   deployments; do not only copy it into a temporary build directory.
+3. Submit `sitemap.xml` in the property's Sitemaps report.
+4. Use URL Inspection for `https://haizhouz.github.io/moto/main/index.html`
+   and request indexing if appropriate. Monitor the Page indexing report.
+
+Sitemaps help discovery, but Google does not guarantee indexing. A project-local
+`/moto/robots.txt` is not a substitute for the host-root `/robots.txt`; direct
+submission through Search Console does not require adding a robots file here.
